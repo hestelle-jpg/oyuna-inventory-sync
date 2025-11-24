@@ -1,0 +1,15 @@
+{
+  "name": "oyuna-inventory-sync",
+  "version": "1.0.0",
+  "description": "OYUNA Duplicate SKU Inventory Sync app",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "dotenv": "^16.4.0",
+    "express": "^4.21.0"
+  }
+}
