@@ -42,6 +42,40 @@ async function shopifyRequest(method, path, body = null) {
   return res.json();
 }
 
+// Fetch ALL variants across all pages using since_id pagination
+async function fetchAllVariants() {
+  let allVariants = [];
+  let sinceId = null;
+
+  while (true) {
+    const path = sinceId
+      ? `/variants.json?limit=250&since_id=${sinceId}`
+      : `/variants.json?limit=250`;
+
+    const res = await shopifyRequest('GET', path);
+    const batch = Array.isArray(res.variants) ? res.variants : [];
+
+    console.log(`Fetched ${batch.length} variant(s) from ${path}`);
+
+    if (batch.length === 0) {
+      break;
+    }
+
+    allVariants = allVariants.concat(batch);
+
+    // If fewer than 250, we've reached the last page
+    if (batch.length < 250) {
+      break;
+    }
+
+    // Prepare for next page
+    sinceId = batch[batch.length - 1].id;
+  }
+
+  console.log(`Total variants fetched across all pages: ${allVariants.length}`);
+  return allVariants;
+}
+
 // ---- Core sync logic ----
 async function syncDuplicateSkusFromInventoryLevelUpdate(payload) {
   const { inventory_item_id, location_id, available } = payload;
@@ -82,31 +116,11 @@ async function syncDuplicateSkusFromInventoryLevelUpdate(payload) {
   console.log(`Source SKU (raw): ${sourceSkuRaw}`);
   console.log(`Source SKU (normalized key): "${sourceSkuKey}"`);
 
-  // 2. Fetch ALL variants (up to 250) and filter by EXACT normalized SKU ourselves.
-  // NOTE: This avoids Shopify's buggy /variants.json?sku= behaviour.
-  const variantsRes = await shopifyRequest(
-    'GET',
-    `/variants.json?limit=250`
-  );
-
-  const variants = variantsRes.variants || [];
-  console.log(
-    `Shopify returned ${variants.length} total variant(s) from /variants.json?limit=250`
-  );
-
-  // Debug: log candidates and their normalized SKUs
-  console.log('--- All variants (for debugging) ---');
-  for (const v of variants) {
-    const vSku = v.sku || '';
-    const vNorm = normalizeSku(vSku);
-    console.log(
-      `Variant id=${v.id}, inventory_item_id=${v.inventory_item_id}, sku="${vSku}", normalized="${vNorm}"`
-    );
-  }
-  console.log('--- End of variant list ---');
+  // 2. Fetch ALL variants (across all pages) and filter by EXACT normalized SKU.
+  const allVariants = await fetchAllVariants();
 
   // 3. Filter by exact normalized SKU match
-  const matchingVariants = variants.filter((v) => {
+  const matchingVariants = allVariants.filter((v) => {
     const vSku = v.sku || '';
     const vKey = normalizeSku(vSku);
     return vKey === sourceSkuKey;
@@ -116,11 +130,19 @@ async function syncDuplicateSkusFromInventoryLevelUpdate(payload) {
     `Found ${matchingVariants.length} variant(s) with EXACT normalized SKU match "${sourceSkuKey}".`
   );
 
-  // ✅ NEW: only bail if there are *zero* matches.
   if (matchingVariants.length === 0) {
     console.log('No variants with this SKU found, nothing to sync.');
     return;
   }
+
+  // Optional: debug log just the matching ones
+  console.log('--- Matching variants for this SKU ---');
+  for (const v of matchingVariants) {
+    console.log(
+      `Variant id=${v.id}, inventory_item_id=${v.inventory_item_id}, sku="${v.sku}", inventory_management=${v.inventory_management}`
+    );
+  }
+  console.log('--- End of matching variants ---');
 
   // 4. For each other variant with same SKU:
   for (const variant of matchingVariants) {
