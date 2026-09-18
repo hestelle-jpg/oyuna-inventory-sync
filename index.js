@@ -5,7 +5,7 @@ const express = require('express');
 const app = express();
 
 // Shopify API setup
-const SHOPIFY_API_VERSION = '2024-01'; // This can be updated later if needed
+const SHOPIFY_API_VERSION = '2025-10'; // This can be updated later if needed
 const SHOPIFY_BASE_URL = `https://${process.env.SHOPIFY_STORE_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}`;
 
 // Simple SKU normalizer: trims and lowercases.
